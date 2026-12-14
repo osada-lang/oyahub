@@ -1,0 +1,33 @@
+{
+  "name": "365voice-oyahub",
+  "version": "1.0.0",
+  "description": "365VOICE Parent Hub Post Automated Generation & Publishing System",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "npx prisma generate && tsc",
+    "start": "node dist/index.js",
+    "job:generate": "tsx src/jobs/01-generate-drafts.ts",
+    "job:publish": "tsx src/jobs/02-publish-posts.ts",
+    "test:db": "tsx src/tests/test-db.ts",
+    "test:sheets": "tsx src/tests/test-sheets.ts",
+    "test:pipeline": "tsx src/tests/test-pipeline.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.135.0",
+    "@google/generative-ai": "^0.11.5",
+    "@prisma/client": "^5.22.0",
+    "cors": "^2.8.6",
+    "dotenv": "^16.4.5",
+    "express": "^5.3.0",
+    "googleapis": "^140.0.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^20.14.9",
+    "prisma": "^5.22.0",
+    "tsx": "^4.15.7",
+    "typescript": "^5.5.2"
+  }
+}

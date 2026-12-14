@@ -1,0 +1,64 @@
+name: 365VOICE 親ハブ記事 月次自動バッチ
+
+on:
+  schedule:
+    # 毎月23日 深夜03:00 JST (前日22日 18:00 UTC) -> 下書き生成
+    - cron: '0 18 22 * *'
+    # 毎月25日 昼12:00 JST (当日25日 03:00 UTC) -> GBP自動公開
+    - cron: '0 3 25 * *'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: '実行するジョブを選択してください'
+        required: true
+        default: 'generate'
+        type: choice
+        options:
+          - generate
+          - publish
+          - full_test
+
+jobs:
+  run-hub-job:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+      SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+      ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+
+    steps:
+      - name: リポジトリのチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Node.jsのセットアップ
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: 依存パッケージのインストール
+        run: npm ci
+
+      - name: Prisma Clientの生成
+        run: npx prisma generate
+
+      # 23日スケジュール実行 または 手動で 'generate' 選択時
+      - name: 【毎月23日】親ハブ記事下書き一括生成
+        if: ${{ github.event.schedule == '0 18 22 * *' || github.event.inputs.action == 'generate' }}
+        run: npm run job:generate
+
+      # 25日スケジュール実行 または 手動で 'publish' 選択時
+      - name: 【毎月25日】GBPへの自動公開
+        if: ${{ github.event.schedule == '0 3 25 * *' || github.event.inputs.action == 'publish' }}
+        run: npm run job:publish
+
+      # 手動で 'full_test' 選択時
+      - name: 統合パイプラインテスト実行
+        if: ${{ github.event.inputs.action == 'full_test' }}
+        run: npm run test:pipeline

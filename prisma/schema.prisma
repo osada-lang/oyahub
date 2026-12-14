@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Shop {
+  id                     String           @id @default(uuid())
+  name                   String
+  email                  String           @unique
+  role                   String           @default("OWNER")
+  agency_name            String?
+  google_location_id     String?
+  google_drive_folder_id String?
+  post_active            Boolean          @default(false)
+  is_medical             Boolean          @default(false)
+  post_start_date        DateTime?        @db.Date
+  created_at             DateTime         @default(now())
+  updated_at             DateTime         @updatedAt
+  keywords               ShopKeywords?
+  hub_posts              HubPost[]
+}
+
+model ShopKeywords {
+  id             String   @id @default(uuid())
+  shop_id        String   @unique
+  main_keywords  String
+  sub_keywords   String
+  fixed_footer   String?
+  custom_prompt  String?
+  hp_url         String?
+  gbp_action_url String?
+  draft_posts    String?
+  post_time_hour Int      @default(9)
+  updated_at     DateTime @updatedAt
+  shop           Shop     @relation(fields: [shop_id], references: [id], onDelete: Cascade)
+}
+
+model HubPost {
+  id                  String    @id @default(uuid()) @db.Uuid
+  shop_id             String
+  target_year_month   String    @db.VarChar(7)
+  title               String?
+  post_text           String    @db.Text
+  status              String    @default("DRAFT") @db.VarChar(20)
+  is_medical          Boolean   @default(false)
+  fact_check_passed   Boolean   @default(true)
+  fact_check_reason   String?
+  fact_check_issues   Json?
+  source_summary      Json?
+  gbp_post_id         String?
+  published_at        DateTime? @db.Timestamptz
+  error_message       String?
+  created_at          DateTime  @default(now()) @db.Timestamptz
+  updated_at          DateTime  @default(now()) @updatedAt @db.Timestamptz
+  shop                Shop      @relation(fields: [shop_id], references: [id], onDelete: Cascade)
+
+  @@unique([shop_id, target_year_month], map: "uq_hub_post_shop_month")
+  @@index([status, target_year_month], map: "idx_hub_post_status_month")
+}

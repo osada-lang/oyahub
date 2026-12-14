@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>365VOICE 親ハブ記事管理ダッシュボード</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .stripe-mesh {
+      background-color: #020617;
+      background-image: radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.22) 0px, transparent 50%),
+                        radial-gradient(at 100% 0%, rgba(16, 185, 129, 0.14) 0px, transparent 50%);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-900 min-h-screen font-sans antialiased">
+
+  <!-- Toast Banner -->
+  <div id="toast-banner" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-50 rounded-2xl border px-5 py-3 shadow-xl text-xs font-bold flex items-center gap-2 max-w-md w-[90%]"></div>
+
+  <!-- 1. Login Screen -->
+  <div id="login-screen" class="hidden min-h-screen stripe-mesh flex items-center justify-center p-4">
+    <div class="bg-white/95 border border-white/20 rounded-3xl shadow-2xl p-8 max-w-md w-full space-y-6">
+      <div class="text-center space-y-2">
+        <span class="inline-block bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-wider">
+          365VOICE 親ハブ管理システム
+        </span>
+        <h1 class="text-xl font-black text-slate-900">社内管理ダッシュボード</h1>
+        <p class="text-xs font-bold text-slate-500">毎月25日自動投稿・親ハブ記事の確認＆編集</p>
+      </div>
+
+      <div id="login-error" class="hidden bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold rounded-xl p-3"></div>
+
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-[11px] font-black text-slate-700 mb-1.5" for="admin-id">ログインID</label>
+          <input
+            id="admin-id"
+            type="text"
+            required
+            autocomplete="username"
+            placeholder="admin@365voice.jp"
+            class="block w-full border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold bg-slate-50/70 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <div>
+          <label class="block text-[11px] font-black text-slate-700 mb-1.5" for="admin-password">パスワード</label>
+          <input
+            id="admin-password"
+            type="password"
+            required
+            autocomplete="current-password"
+            placeholder="••••••••••••"
+            class="block w-full border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold bg-slate-50/70 text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </div>
+        <button
+          id="login-submit-btn"
+          type="submit"
+          class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs py-3.5 rounded-xl shadow-md transition-all active:scale-[0.98]"
+        >
+          ログインする
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. Main List Dashboard (365VOICE 契約店舗・代理店一覧スタイル) -->
+  <div id="list-screen" class="hidden min-h-screen stripe-mesh flex flex-col py-8 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-4xl w-full mx-auto space-y-6">
+      
+      <!-- Header Card -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white/95 border border-white/20 p-5 rounded-3xl shadow-xl">
+        <div class="flex items-center gap-3">
+          <div class="bg-indigo-600 text-white font-black text-xs px-3 py-2 rounded-2xl shadow-sm">
+            365親ハブ
+          </div>
+          <div class="border-l border-slate-200 pl-3">
+            <p class="text-[9px] font-black text-slate-400 uppercase tracking-wider leading-none">
+              365ボイス 親ハブ記事 マスターコントロール
+            </p>
+            <h1 class="text-sm font-black text-slate-900 leading-none mt-1.5">
+              契約店舗・代理店一覧（毎月25日12:00投稿）
+            </h1>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div class="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl">
+            <span class="text-[10px] font-black text-slate-500">対象月:</span>
+            <input
+              id="target-month-input"
+              type="month"
+              class="bg-transparent text-xs font-black text-slate-900 focus:outline-none"
+            />
+          </div>
+          <button
+            id="batch-generate-btn"
+            type="button"
+            class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-black px-3 py-2 rounded-xl transition-all"
+          >
+            🪄 全店舗一括生成
+          </button>
+          <button
+            id="logout-btn"
+            type="button"
+            class="bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold px-3 py-2 rounded-xl transition-all"
+          >
+            ログアウト
+          </button>
+        </div>
+      </div>
+
+      <!-- Search & Filter Card -->
+      <div class="bg-white/95 border border-white/20 rounded-3xl p-5 shadow-xl space-y-3.5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h2 class="text-xs font-black text-slate-400 uppercase tracking-widest leading-none">
+            🔎 契約店舗を検索・絞り込み
+          </h2>
+          <!-- Plan Toggle -->
+          <div class="inline-flex bg-slate-100 p-1 rounded-2xl gap-1 self-start sm:self-auto">
+            <button type="button" data-plan="ALL" class="plan-filter-btn text-[10px] font-black px-3 py-1.5 rounded-xl transition-all bg-white text-slate-900 shadow-sm">
+              365ボイス & 365ボイスライト
+            </button>
+            <button type="button" data-plan="VOICE" class="plan-filter-btn text-[10px] font-black px-3 py-1.5 rounded-xl transition-all text-slate-500 hover:text-slate-800">
+              365ボイス
+            </button>
+            <button type="button" data-plan="LITE" class="plan-filter-btn text-[10px] font-black px-3 py-1.5 rounded-xl transition-all text-slate-500 hover:text-slate-800">
+              365ボイスライト
+            </button>
+          </div>
+        </div>
+
+        <!-- Status Filter Pills -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-black text-slate-400 mr-1">記事状態:</span>
+          <button type="button" data-status="ALL" class="status-filter-btn text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-900 text-white">すべて</button>
+          <button type="button" data-status="DRAFT" class="status-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">下書き(DRAFT)</button>
+          <button type="button" data-status="APPROVED" class="status-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">承認済(APPROVED)</button>
+          <button type="button" data-status="PUBLISHED" class="status-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">公開済(PUBLISHED)</button>
+          <button type="button" data-status="NONE" class="status-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">未作成</button>
+        </div>
+
+        <div class="relative">
+          <input
+            id="search-input"
+            type="text"
+            placeholder="店舗名、メールアドレス、代理店名、記事内容で検索..."
+            class="block w-full border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold bg-slate-50/50 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
+          />
+        </div>
+      </div>
+
+      <!-- Agency Accordions Container -->
+      <div id="agencies-container" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- 3. Detail View (365VOICE 最新情報投稿画面スタイル) -->
+  <div id="detail-screen" class="hidden min-h-screen bg-slate-50 flex flex-col">
+    <header class="sticky top-0 z-40 bg-white border-b border-slate-200/80 px-4 py-3 flex items-center justify-between shadow-sm">
+      <div class="flex items-center gap-3">
+        <button
+          id="back-to-list-btn"
+          type="button"
+          class="bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 rounded-xl px-3 py-2 text-xs font-black text-indigo-700 flex items-center gap-1.5 transition-all"
+        >
+          ← 契約店舗一覧に戻る
+        </button>
+        <div class="hidden sm:block border-l border-slate-200 pl-3">
+          <p class="text-[10px] font-black text-slate-400 uppercase leading-none">親ハブ記事プレビュー・編集</p>
+          <p id="detail-header-shop-name" class="text-xs font-black text-slate-900 mt-1"></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="detail-header-month" class="text-xs font-black text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl"></span>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- Left Panel: Shop Info & Hub Auto-Post Status (365VOICE Left Panel Style) -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider">店舗・自動投稿設定</span>
+              <span id="detail-active-badge" class="text-[10px] font-black px-2.5 py-0.5 rounded-full"></span>
+            </div>
+
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                <h2 id="detail-shop-name" class="text-base font-black text-slate-900"></h2>
+                <span id="detail-plan-badge"></span>
+                <span id="detail-medical-badge"></span>
+              </div>
+              <p id="detail-shop-meta" class="text-[11px] font-bold text-slate-400"></p>
+            </div>
+
+            <div class="border-t border-slate-100 pt-3">
+              <h3 class="text-sm font-extrabold text-slate-900">親ハブ記事の自動投稿機能</h3>
+              <p class="text-[11px] text-slate-500 font-bold leading-relaxed mt-1">
+                毎月23日にヒアリング回答と直近1ヶ月のGBP最新情報から記事を自動生成し、毎月25日 昼12:00にGoogleビジネスプロフィールへ公開します。
+              </p>
+            </div>
+
+            <!-- AI Context / Meta Box -->
+            <div id="detail-ai-meta-box" class="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-2 text-[11px]">
+              <p class="font-black text-slate-700 text-xs">📊 生成コンテキスト・選定理由</p>
+              <div id="detail-ai-meta-content" class="space-y-1.5 text-slate-600 font-medium"></div>
+            </div>
+
+            <!-- Medical Fact Check Box -->
+            <div id="detail-factcheck-box" class="hidden rounded-xl p-3.5 border text-[11px] space-y-1"></div>
+          </div>
+        </div>
+
+        <!-- Right Panel: Editable Hub Post Card (365VOICE Right Panel Style) -->
+        <div class="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-black text-slate-800 tracking-wider flex items-center gap-1.5 uppercase">
+              ✨ 📅 毎月25日 公開予定の親ハブ記事
+            </span>
+            <button
+              id="detail-regenerate-btn"
+              type="button"
+              class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-black py-1.5 px-3.5 rounded-full transition-all flex items-center gap-1 border border-indigo-100 disabled:opacity-50"
+            >
+              🪄 AIで新規作成 / 再生成
+            </button>
+          </div>
+
+          <div id="detail-no-post-box" class="hidden bg-slate-50 border border-dashed border-slate-300 rounded-xl p-8 text-center space-y-3">
+            <p class="text-xs font-bold text-slate-600">対象月の親ハブ記事はまだ作成されていません。</p>
+            <p class="text-[11px] text-slate-400 font-medium">右上の「AIで新規作成 / 再生成」ボタンから今すぐ下書きを生成できます。</p>
+          </div>
+
+          <div id="detail-post-card" class="hidden bg-white border border-slate-200/80 rounded-xl p-4 shadow-sm space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span id="detail-post-status-badge"></span>
+                <span id="detail-post-prompt-badge"></span>
+              </div>
+              <span id="detail-char-count" class="text-[10px] font-black text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full"></span>
+            </div>
+
+            <!-- Title -->
+            <div class="space-y-1">
+              <label class="block text-[10px] font-black text-slate-400 uppercase">記事タイトル（管理用）</label>
+              <p id="detail-title-view" class="text-xs font-black text-slate-900"></p>
+              <input
+                id="detail-title-input"
+                type="text"
+                class="hidden w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <!-- Body -->
+            <div class="bg-slate-50/70 border border-slate-100 rounded-xl p-3.5 space-y-1">
+              <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">GBP投稿本文（700〜900文字目安）</label>
+              <p id="detail-body-view" class="text-xs font-bold text-slate-700 whitespace-pre-wrap leading-relaxed"></p>
+              <textarea
+                id="detail-body-input"
+                rows="14"
+                class="hidden w-full border border-slate-300 rounded-lg p-3 text-xs font-bold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 leading-relaxed"
+              ></textarea>
+            </div>
+
+            <!-- Action Buttons -->
+            <div id="detail-actions-view" class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                id="detail-edit-btn"
+                type="button"
+                class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black py-2 px-4 rounded-xl transition-all"
+              >
+                ✏️ 編集する
+              </button>
+              <button
+                id="detail-approve-btn"
+                type="button"
+                class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all"
+              >
+                ✅ 承認済みにする
+              </button>
+            </div>
+
+            <div id="detail-actions-edit" class="hidden flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                id="detail-cancel-edit-btn"
+                type="button"
+                class="bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold py-2 px-4 rounded-xl transition-all"
+              >
+                キャンセル
+              </button>
+              <button
+                id="detail-save-btn"
+                type="button"
+                class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black py-2 px-5 rounded-xl shadow-sm transition-all"
+              >
+                💾 下書きを保存
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const state = {
+      authenticated: false,
+      targetYearMonth: getDefaultMonth(),
+      shops: [],
+      agencies: [],
+      selectedPlan: 'ALL',
+      selectedStatus: 'ALL',
+      searchQuery: '',
+      expandedAgencies: {},
+      selectedShopId: null,
+      isEditing: false,
+    };
+
+    function getDefaultMonth() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      return `${y}-${m}`;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function showToast(type, message) {
+      const el = document.getElementById('toast-banner');
+      el.className = `fixed top-5 left-1/2 -translate-x-1/2 z-50 rounded-2xl border px-5 py-3 shadow-xl text-xs font-bold flex items-center gap-2 max-w-md w-[90%] ${
+        type === 'success'
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+          : 'bg-rose-50 border-rose-200 text-rose-900'
+      }`;
+      el.textContent = message;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    async function checkAuthAndBoot() {
+      document.getElementById('target-month-input').value = state.targetYearMonth;
+      try {
+        const res = await fetch('/api/auth/me');
+        const data = await res.json();
+        if (data.authenticated) {
+          state.authenticated = true;
+          await loadDashboardData();
+          showScreen('list');
+        } else {
+          showScreen('login');
+        }
+      } catch (e) {
+        showScreen('login');
+      }
+    }
+
+    function showScreen(screen) {
+      document.getElementById('login-screen').classList.toggle('hidden', screen !== 'login');
+      document.getElementById('list-screen').classList.toggle('hidden', screen !== 'list');
+      document.getElementById('detail-screen').classList.toggle('hidden', screen !== 'detail');
+    }
+
+    async function loadDashboardData() {
+      const res = await fetch(`/api/shops-with-hub?month=${encodeURIComponent(state.targetYearMonth)}`);
+      if (res.status === 401) {
+        state.authenticated = false;
+        showScreen('login');
+        return;
+      }
+      const data = await res.json();
+      state.shops = data.shops || [];
+      state.agencies = data.agencies || [];
+      renderAgenciesList();
+      if (state.selectedShopId) {
+        renderDetailView();
+      }
+    }
+
+    function getStatusBadgeHtml(hubPost) {
+      if (!hubPost) {
+        return `<span class="text-[9px] font-black bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-full">未作成</span>`;
+      }
+      switch (hubPost.status) {
+        case 'PUBLISHED':
+          return `<span class="text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">25日公開済み 🟢</span>`;
+        case 'APPROVED':
+          return `<span class="text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-full">承認済み ✅</span>`;
+        case 'DRAFT':
+          return `<span class="text-[9px] font-black bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">下書き保存 📝</span>`;
+        case 'FAILED':
+          return `<span class="text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">公開失敗 ⚠️</span>`;
+        case 'SKIPPED':
+          return `<span class="text-[9px] font-black bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-full">スキップ</span>`;
+        default:
+          return `<span class="text-[9px] font-black bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">${escapeHtml(hubPost.status)}</span>`;
+      }
+    }
+
+    function renderAgenciesList() {
+      const container = document.getElementById('agencies-container');
+      const query = state.searchQuery.trim().toLowerCase();
+      const grouped = {};
+
+      // 代理店アカウントを空でも先に枠登録（検索語が空、または代理店名に一致する場合）
+      state.agencies.forEach((ag) => {
+        const agName = ag.name || '不明な代理店';
+        if (!query || agName.toLowerCase().includes(query)) {
+          if (!grouped[agName]) grouped[agName] = [];
+        }
+      });
+
+      const filteredShops = state.shops.filter((shop) => {
+        const hp = shop.hubPost;
+        const matchesQuery =
+          !query ||
+          (shop.name && shop.name.toLowerCase().includes(query)) ||
+          (shop.email && shop.email.toLowerCase().includes(query)) ||
+          (shop.agency_name && shop.agency_name.toLowerCase().includes(query)) ||
+          (hp && hp.post_text && hp.post_text.toLowerCase().includes(query)) ||
+          (hp && hp.title && hp.title.toLowerCase().includes(query));
+
+        const matchesPlan =
+          state.selectedPlan === 'ALL' ||
+          (state.selectedPlan === 'LITE' && shop.planType === 'LITE') ||
+          (state.selectedPlan === 'VOICE' && shop.planType !== 'LITE');
+
+        const matchesStatus =
+          state.selectedStatus === 'ALL' ||
+          (state.selectedStatus === 'NONE' && !hp) ||
+          (hp && hp.status === state.selectedStatus);
+
+        return matchesQuery && matchesPlan && matchesStatus;
+      });
+
+      filteredShops.forEach((shop) => {
+        const isDirect =
+          !shop.agency_name ||
+          shop.agency_name.trim() === '' ||
+          shop.agency_name === '365MEO' ||
+          shop.agency_name === '365ボイス' ||
+          shop.agency_name === '直営店';
+
+        const agencyKey = isDirect ? '365ボイス（直営店契約）' : shop.agency_name;
+        if (!grouped[agencyKey]) grouped[agencyKey] = [];
+        grouped[agencyKey].push(shop);
+      });
+
+      // 365VOICE完全準拠のソート順：直営店が最上位 ➔ 代理店名を日本語五十音順
+      const sortedAgencies = Object.keys(grouped).sort((a, b) => {
+        if (a.startsWith('365ボイス') || a.startsWith('365MEO')) return -1;
+        if (b.startsWith('365ボイス') || b.startsWith('365MEO')) return 1;
+        return a.localeCompare(b, 'ja-JP');
+      });
+
+      if (sortedAgencies.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white/95 border border-white/20 rounded-3xl py-12 px-4 text-center space-y-2 shadow-xl">
+            <p class="text-xs font-extrabold text-slate-700">該当する店舗が見つかりませんでした。</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = sortedAgencies
+        .map((agency) => {
+          const shops = grouped[agency].sort((a, b) => a.name.localeCompare(b.name, 'ja-JP'));
+          const isExpanded = state.expandedAgencies[agency] !== false;
+          const isDirect = agency.startsWith('365ボイス') || agency.startsWith('365MEO');
+
+          const headerBg = isDirect ? 'bg-indigo-50/50' : 'bg-slate-50/50';
+          const dotColor = isDirect ? 'bg-indigo-500' : 'bg-slate-500';
+          const titleColor = isDirect ? 'text-indigo-900' : 'text-slate-800';
+          const titleText = isDirect ? '👑 直営店' : `🏢 代理店：${escapeHtml(agency)}`;
+          const countBadge = isDirect ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-700';
+
+          const shopsHtml =
+            shops.length === 0
+              ? `<div class="p-5 text-center text-slate-400 font-bold text-xs bg-slate-50/20">📭 該当する契約店舗はありません</div>`
+              : shops
+                  .map((shop) => {
+                    const planBadge =
+                      shop.planType === 'LITE'
+                        ? `<span class="text-[9px] font-black bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-full">365ボイスライト</span>`
+                        : `<span class="text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.5 rounded-full">365ボイス</span>`;
+
+                    const medicalBadge = shop.is_medical
+                      ? `<span class="text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">🩺 医療YMYL</span>`
+                      : '';
+
+                    const activeBadge = shop.post_active
+                      ? `<span class="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">毎日投稿: 作動中</span>`
+                      : `<span class="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">毎日投稿: 停止中</span>`;
+
+                    return `
+                      <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 hover:bg-slate-50/50 transition-colors">
+                        <div class="space-y-1">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <h3 class="text-xs font-black text-slate-900">${escapeHtml(shop.name)}</h3>
+                            ${planBadge}
+                            ${medicalBadge}
+                          </div>
+                          <p class="text-[10px] text-slate-400 font-bold">${escapeHtml(shop.email)}</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+                          ${activeBadge}
+                          ${getStatusBadgeHtml(shop.hubPost)}
+                          <button
+                            type="button"
+                            data-shop-id="${escapeHtml(shop.id)}"
+                            class="open-shop-btn bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[10px] py-1.5 px-3.5 rounded-xl shadow-sm transition-all active:scale-[0.97]"
+                          >
+                            親ハブ記事を確認・編集 ➔
+                          </button>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('');
+
+          return `
+            <div class="bg-white/95 border border-white/20 rounded-3xl shadow-xl overflow-hidden transition-all">
+              <button
+                type="button"
+                data-agency="${escapeHtml(agency)}"
+                class="agency-toggle-btn w-full px-5 py-4 flex items-center justify-between text-left transition-colors ${headerBg}"
+              >
+                <div class="flex items-center gap-2.5">
+                  <span class="w-2.5 h-2.5 rounded-full ${dotColor}"></span>
+                  <h2 class="text-xs font-black uppercase tracking-wider ${titleColor}">${titleText}</h2>
+                  <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${countBadge}">${shops.length}店舗</span>
+                </div>
+                <span class="text-xs font-black text-slate-400">${isExpanded ? '閉じる 🔼' : '開く 🔽'}</span>
+              </button>
+              ${isExpanded ? `<div class="border-t border-slate-100 divide-y divide-slate-100 bg-white">${shopsHtml}</div>` : ''}
+            </div>
+          `;
+        })
+        .join('');
+
+      document.querySelectorAll('.agency-toggle-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ag = btn.getAttribute('data-agency');
+          const cur = state.expandedAgencies[ag] !== false;
+          state.expandedAgencies[ag] = !cur;
+          renderAgenciesList();
+        });
+      });
+
+      document.querySelectorAll('.open-shop-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedShopId = btn.getAttribute('data-shop-id');
+          state.isEditing = false;
+          renderDetailView();
+          showScreen('detail');
+        });
+      });
+    }
+
+    function renderDetailView() {
+      const shop = state.shops.find((s) => s.id === state.selectedShopId);
+      if (!shop) return;
+
+      const hp = shop.hubPost;
+
+      document.getElementById('detail-header-shop-name').textContent = shop.name;
+      document.getElementById('detail-header-month').textContent = `対象月: ${state.targetYearMonth}`;
+      document.getElementById('detail-shop-name').textContent = shop.name;
+      document.getElementById('detail-shop-meta').textContent =
+        `${shop.email} ｜ 代理店: ${shop.agency_name || '直営店'}`;
+
+      const activeBadge = document.getElementById('detail-active-badge');
+      activeBadge.textContent = shop.post_active ? '毎日投稿: 作動中' : '毎日投稿: 停止中';
+      activeBadge.className = shop.post_active
+        ? 'text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700'
+        : 'text-[10px] font-black px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500';
+
+      document.getElementById('detail-plan-badge').innerHTML =
+        shop.planType === 'LITE'
+          ? `<span class="text-[9px] font-black bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-full">365ボイスライト</span>`
+          : `<span class="text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.5 rounded-full">365ボイス</span>`;
+
+      document.getElementById('detail-medical-badge').innerHTML = shop.is_medical
+        ? `<span class="text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">🩺 医療YMYL</span>`
+        : '';
+
+      const metaBox = document.getElementById('detail-ai-meta-content');
+      const factBox = document.getElementById('detail-factcheck-box');
+      const noPostBox = document.getElementById('detail-no-post-box');
+      const postCard = document.getElementById('detail-post-card');
+
+      if (!hp) {
+        metaBox.innerHTML = `<p class="text-slate-400">記事がまだ生成されていません。</p>`;
+        factBox.classList.add('hidden');
+        noPostBox.classList.remove('hidden');
+        postCard.classList.add('hidden');
+        return;
+      }
+
+      noPostBox.classList.add('hidden');
+      postCard.classList.remove('hidden');
+
+      const summary = hp.source_summary || {};
+      metaBox.innerHTML = `
+        <p><span class="font-bold text-slate-800">テーマ:</span> ${escapeHtml(summary.theme || '自動選定')}</p>
+        <p><span class="font-bold text-slate-800">選定理由:</span> ${escapeHtml(summary.themeReason || '一次情報および活動履歴より構成')}</p>
+        <p><span class="font-bold text-slate-800">使用一次情報:</span> ${escapeHtml(summary.primaryInfo || (summary.hasHearing ? 'スプシ回答あり' : 'GBP直近投稿フォールバック'))}</p>
+      `;
+
+      if (hp.is_medical) {
+        factBox.classList.remove('hidden');
+        factBox.className = hp.fact_check_passed
+          ? 'rounded-xl p-3.5 border text-[11px] space-y-1 bg-emerald-50 border-emerald-200 text-emerald-900'
+          : 'rounded-xl p-3.5 border text-[11px] space-y-1 bg-rose-50 border-rose-200 text-rose-900';
+        factBox.innerHTML = `
+          <p class="font-black">🩺 医療広告ガイドライン審査: ${hp.fact_check_passed ? '合格' : '要修正'}</p>
+          <p class="font-medium">${escapeHtml(hp.fact_check_reason || '')}</p>
+        `;
+      } else {
+        factBox.classList.add('hidden');
+      }
+
+      document.getElementById('detail-post-status-badge').innerHTML = getStatusBadgeHtml(hp);
+      document.getElementById('detail-post-prompt-badge').innerHTML = hp.is_medical
+        ? `<span class="text-[10px] font-black bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-full">🩺 医療用プロンプト</span>`
+        : `<span class="text-[10px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">通常プロンプト</span>`;
+
+      const titleView = document.getElementById('detail-title-view');
+      const titleInput = document.getElementById('detail-title-input');
+      const bodyView = document.getElementById('detail-body-view');
+      const bodyInput = document.getElementById('detail-body-input');
+      const charCount = document.getElementById('detail-char-count');
+
+      titleView.textContent = hp.title || '';
+      titleInput.value = hp.title || '';
+      bodyView.textContent = hp.post_text || '';
+      bodyInput.value = hp.post_text || '';
+      charCount.textContent = `文字数: ${(hp.post_text || '').length}文字`;
+
+      const approveBtn = document.getElementById('detail-approve-btn');
+      if (hp.status === 'PUBLISHED') {
+        approveBtn.classList.add('hidden');
+      } else if (hp.status === 'APPROVED') {
+        approveBtn.classList.remove('hidden');
+        approveBtn.textContent = '📝 下書き(DRAFT)に戻す';
+        approveBtn.className = 'bg-amber-500 hover:bg-amber-600 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all';
+      } else {
+        approveBtn.classList.remove('hidden');
+        approveBtn.textContent = '✅ 承認済みにする (APPROVED)';
+        approveBtn.className = 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all';
+      }
+
+      toggleEditMode(state.isEditing);
+    }
+
+    function toggleEditMode(editing) {
+      state.isEditing = editing;
+      document.getElementById('detail-title-view').classList.toggle('hidden', editing);
+      document.getElementById('detail-title-input').classList.toggle('hidden', !editing);
+      document.getElementById('detail-body-view').classList.toggle('hidden', editing);
+      document.getElementById('detail-body-input').classList.toggle('hidden', !editing);
+      document.getElementById('detail-actions-view').classList.toggle('hidden', editing);
+      document.getElementById('detail-actions-edit').classList.toggle('hidden', !editing);
+    }
+
+    // Event Listeners
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const adminId = document.getElementById('admin-id').value;
+      const password = document.getElementById('admin-password').value;
+      const errBox = document.getElementById('login-error');
+      errBox.classList.add('hidden');
+
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminId, password }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        errBox.textContent = data.error || 'ログインに失敗しました。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      state.authenticated = true;
+      await loadDashboardData();
+      showScreen('list');
+      showToast('success', 'ログインしました。');
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      state.authenticated = false;
+      state.shops = [];
+      showScreen('login');
+      showToast('success', 'ログアウトしました。');
+    });
+
+    document.getElementById('target-month-input').addEventListener('change', async (e) => {
+      state.targetYearMonth = e.target.value;
+      await loadDashboardData();
+    });
+
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderAgenciesList();
+    });
+
+    document.querySelectorAll('.plan-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedPlan = btn.getAttribute('data-plan');
+        document.querySelectorAll('.plan-filter-btn').forEach((b) => {
+          const active = b.getAttribute('data-plan') === state.selectedPlan;
+          b.className = active
+            ? 'plan-filter-btn text-[10px] font-black px-3 py-1.5 rounded-xl transition-all bg-indigo-600 text-white shadow-sm'
+            : 'plan-filter-btn text-[10px] font-black px-3 py-1.5 rounded-xl transition-all text-slate-500 hover:text-slate-800';
+        });
+        renderAgenciesList();
+      });
+    });
+
+    document.querySelectorAll('.status-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedStatus = btn.getAttribute('data-status');
+        document.querySelectorAll('.status-filter-btn').forEach((b) => {
+          const active = b.getAttribute('data-status') === state.selectedStatus;
+          b.className = active
+            ? 'status-filter-btn text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-900 text-white'
+            : 'status-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200';
+        });
+        renderAgenciesList();
+      });
+    });
+
+    document.getElementById('batch-generate-btn').addEventListener('click', async () => {
+      if (!confirm(`${state.targetYearMonth} の全稼働店舗の親ハブ記事を一括生成しますか？`)) return;
+      const res = await fetch('/api/admin/trigger-generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetYearMonth: state.targetYearMonth }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast('success', data.message);
+      } else {
+        showToast('error', data.error || 'エラーが発生しました。');
+      }
+    });
+
+    document.getElementById('back-to-list-btn').addEventListener('click', () => {
+      state.selectedShopId = null;
+      state.isEditing = false;
+      showScreen('list');
+    });
+
+    document.getElementById('detail-edit-btn').addEventListener('click', () => toggleEditMode(true));
+    document.getElementById('detail-cancel-edit-btn').addEventListener('click', () => toggleEditMode(false));
+
+    document.getElementById('detail-body-input').addEventListener('input', (e) => {
+      document.getElementById('detail-char-count').textContent = `文字数: ${e.target.value.length}文字`;
+    });
+
+    document.getElementById('detail-save-btn').addEventListener('click', async () => {
+      const shop = state.shops.find((s) => s.id === state.selectedShopId);
+      if (!shop || !shop.hubPost) return;
+
+      const title = document.getElementById('detail-title-input').value;
+      const postText = document.getElementById('detail-body-input').value;
+
+      const res = await fetch(`/api/drafts/${shop.hubPost.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, postText }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('error', data.error || '保存に失敗しました。');
+        return;
+      }
+
+      state.isEditing = false;
+      await loadDashboardData();
+      showToast('success', '下書きを保存しました！');
+    });
+
+    document.getElementById('detail-approve-btn').addEventListener('click', async () => {
+      const shop = state.shops.find((s) => s.id === state.selectedShopId);
+      if (!shop || !shop.hubPost) return;
+
+      const nextStatus = shop.hubPost.status === 'APPROVED' ? 'DRAFT' : 'APPROVED';
+      const res = await fetch(`/api/drafts/${shop.hubPost.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('error', data.error || 'ステータス更新に失敗しました。');
+        return;
+      }
+
+      await loadDashboardData();
+      showToast('success', nextStatus === 'APPROVED' ? '承認済み（公開確定）にしました！' : '下書きに戻しました。');
+    });
+
+    document.getElementById('detail-regenerate-btn').addEventListener('click', async () => {
+      const shop = state.shops.find((s) => s.id === state.selectedShopId);
+      if (!shop) return;
+
+      const btn = document.getElementById('detail-regenerate-btn');
+      btn.disabled = true;
+      btn.textContent = '⏳ AI生成中...';
+
+      try {
+        const res = await fetch(`/api/drafts/regenerate/${shop.id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ targetYearMonth: state.targetYearMonth }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('error', data.error || 'AI生成に失敗しました。');
+        } else {
+          await loadDashboardData();
+          showToast('success', '最新のAI親ハブ記事を生成しました！');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🪄 AIで新規作成 / 再生成';
+      }
+    });
+
+    checkAuthAndBoot();
+  </script>
+</body>
+</html>
