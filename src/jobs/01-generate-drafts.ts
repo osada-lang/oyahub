@@ -56,12 +56,14 @@ export async function generateSingleShopHubPost(
   // 過去のGBP投稿要約を取得
   const gbpData = await fetchRecentGbpPosts(shop.google_location_id);
 
-  // スプシ回答の突合（店舗名でマッチング）
+  // スプシ回答の突合（店舗名でマッチング：完全一致 ➔ スペース・括弧注記除去フォールバック）
   let matchedHearing = hearingMap.get(shop.name.trim()) || null;
   if (!matchedHearing) {
-    const cleanShopName = shop.name.replace(/\s+/g, '');
+    const normalizeName = (n: string) =>
+      n.replace(/[（(][^）)]*[）)]/g, '').replace(/\s+/g, '').toLowerCase();
+    const cleanShopName = normalizeName(shop.name);
     for (const [sName, ans] of hearingMap.entries()) {
-      if (sName.replace(/\s+/g, '') === cleanShopName) {
+      if (normalizeName(sName) === cleanShopName) {
         matchedHearing = ans;
         break;
       }

@@ -1,3 +1,4 @@
+import { google } from 'googleapis';
 import { getGoogleAuthClient } from './google-auth';
 import { config } from '../config';
 
@@ -14,6 +15,50 @@ export interface PublishGbpPostResult {
   isSimulated?: boolean;
 }
 
+let cachedAccountPrefix: string | null = null;
+
+/**
+ * "locations/123456" 形式のIDを GBP v4 API で必須の "accounts/{accountId}/locations/{locationId}" へ解決
+ */
+export async function resolveGoogleLocationPath(
+  locationIdInput: string | null | undefined
+): Promise<string | null> {
+  if (!locationIdInput) return null;
+
+  if (locationIdInput.startsWith('accounts/')) {
+    return locationIdInput;
+  }
+
+  const numMatch = locationIdInput.match(/\d+/);
+  if (!numMatch) return null;
+  const numericalId = numMatch[0];
+
+  if (cachedAccountPrefix) {
+    return `${cachedAccountPrefix}/locations/${numericalId}`;
+  }
+
+  const client = getGoogleAuthClient();
+  try {
+    const mybusiness = google.mybusinessaccountmanagement({
+      version: 'v1',
+      auth: client,
+    });
+    const accountsRes = await mybusiness.accounts.list();
+    const accounts = accountsRes.data.accounts || [];
+
+    for (const account of accounts) {
+      if (account.name) {
+        cachedAccountPrefix = account.name;
+        return `${account.name}/locations/${numericalId}`;
+      }
+    }
+  } catch (err: any) {
+    console.error('❌ GBPアカウントプレフィックスの解決に失敗:', err.message || err);
+  }
+
+  return null;
+}
+
 /**
  * 対象店舗のGBPから直近1ヶ月分の「最新情報（localPosts）」を取得・要約用テキスト化
  */
@@ -28,15 +73,19 @@ export async function fetchRecentGbpPosts(
     };
   }
 
-  const normalizedPath = locationId.startsWith('locations/')
-    ? locationId
-    : `locations/${locationId}`;
+  const resolvedPath = await resolveGoogleLocationPath(locationId);
+  if (!resolvedPath) {
+    return {
+      posts: [],
+      summaryText: '（ロケーションパスの解決に失敗したため過去投稿要約をスキップ）',
+    };
+  }
 
   const client = getGoogleAuthClient();
 
   try {
     const res: any = await client.request({
-      url: `https://mybusiness.googleapis.com/v4/${normalizedPath}/localPosts?pageSize=${limit}`,
+      url: `https://mybusiness.googleapis.com/v4/${resolvedPath}/localPosts?pageSize=${limit}`,
       method: 'GET',
     });
 
@@ -71,7 +120,7 @@ export async function fetchRecentGbpPosts(
 
     return { posts: recent, summaryText };
   } catch (err: any) {
-    console.warn(`⚠️ GBP最新情報取得エラー (${normalizedPath}):`, err.message || err);
+    console.warn(`⚠️ GBP最新情報取得エラー (${resolvedPath}):`, err.message || err);
     return {
       posts: [],
       summaryText: '（API取得制限または通信エラーのため過去投稿要約をスキップ）',
@@ -95,16 +144,20 @@ export async function publishGbpLocalPost(
     };
   }
 
-  const normalizedPath = locationId.startsWith('locations/')
-    ? locationId
-    : `locations/${locationId}`;
-
   if (!config.google.refreshToken || isDemo || locationId.includes('demo')) {
-    console.log(`ℹ️ [デモ・検証モード] GBP公開シミュレーション: Location=${normalizedPath}`);
+    console.log(`ℹ️ [デモ・検証モード] GBP公開シミュレーション: Location=${locationId}`);
     return {
       success: true,
       postId: `simulated-localPosts-${Date.now()}`,
       isSimulated: true,
+    };
+  }
+
+  const resolvedPath = await resolveGoogleLocationPath(locationId);
+  if (!resolvedPath) {
+    return {
+      success: false,
+      error: `GBPロケーションパスを解決できませんでした (${locationId})`,
     };
   }
 
@@ -121,9 +174,9 @@ export async function publishGbpLocalPost(
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      console.log(`📡 [GBP親ハブ投稿 試行 ${attempt}/2] Location: ${normalizedPath}`);
+      console.log(`📡 [GBP親ハブ投稿 試行 ${attempt}/2] Location: ${resolvedPath}`);
       const res: any = await client.request({
-        url: `https://mybusiness.googleapis.com/v4/${normalizedPath}/localPosts`,
+        url: `https://mybusiness.googleapis.com/v4/${resolvedPath}/localPosts`,
         method: 'POST',
         data: {
           languageCode: 'ja-JP',
