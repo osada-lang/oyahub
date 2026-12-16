@@ -281,6 +281,13 @@
               >
                 ✅ 承認済みにする
               </button>
+              <button
+                id="detail-publish-now-btn"
+                type="button"
+                class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all disabled:opacity-50"
+              >
+                🚀 この店舗だけ今すぐGBPへテスト公開
+              </button>
             </div>
 
             <div id="detail-actions-edit" class="hidden flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
@@ -649,16 +656,20 @@
       charCount.textContent = `文字数: ${(hp.post_text || '').length}文字`;
 
       const approveBtn = document.getElementById('detail-approve-btn');
+      const publishNowBtn = document.getElementById('detail-publish-now-btn');
       if (hp.status === 'PUBLISHED') {
         approveBtn.classList.add('hidden');
+        publishNowBtn.classList.add('hidden');
       } else if (hp.status === 'APPROVED') {
         approveBtn.classList.remove('hidden');
         approveBtn.textContent = '📝 下書き(DRAFT)に戻す';
         approveBtn.className = 'bg-amber-500 hover:bg-amber-600 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all';
+        publishNowBtn.classList.remove('hidden');
       } else {
         approveBtn.classList.remove('hidden');
         approveBtn.textContent = '✅ 承認済みにする (APPROVED)';
         approveBtn.className = 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all';
+        publishNowBtn.classList.remove('hidden');
       }
 
       toggleEditMode(state.isEditing);
@@ -842,6 +853,36 @@
       } finally {
         btn.disabled = false;
         btn.textContent = '🪄 AIで新規作成 / 再生成';
+      }
+    });
+
+    document.getElementById('detail-publish-now-btn').addEventListener('click', async () => {
+      const shop = state.shops.find((s) => s.id === state.selectedShopId);
+      if (!shop || !shop.hubPost) return;
+
+      if (!confirm(`「${shop.name}」のGoogleビジネスプロフィール（本番Googleマップ）にこの記事を今すぐ公開しますか？`)) {
+        return;
+      }
+
+      const btn = document.getElementById('detail-publish-now-btn');
+      btn.disabled = true;
+      btn.textContent = '⏳ GBPへ公開送信中...';
+
+      try {
+        const res = await fetch(`/api/drafts/${shop.hubPost.id}/publish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast('error', data.error || 'GBP公開に失敗しました。');
+        } else {
+          await loadDashboardData();
+          showToast('success', '🎉 Googleビジネスプロフィールへの公開が完了しました！');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🚀 この店舗だけ今すぐGBPへテスト公開';
       }
     });
 

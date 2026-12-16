@@ -106,8 +106,7 @@ export async function generateHubArticle(
   }
 
   const genAI = new GoogleGenerativeAI(geminiKey);
-  const primaryModelName = 'gemini-2.5-flash';
-  const fallbackModelName = 'gemini-1.5-flash';
+  const candidateModels = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
 
   let currentAdvice = '';
   let finalParsed = {
@@ -123,7 +122,7 @@ export async function generateHubArticle(
     issues: [],
     correctionAdvice: '',
   };
-  let modelUsed = primaryModelName;
+  let modelUsed = candidateModels[0];
 
   const maxAttempts = isMedical ? 2 : 1;
 
@@ -133,17 +132,23 @@ export async function generateHubArticle(
       : buildStandardHubPrompt(ctx);
 
     let generatedText = '';
+    let lastGenError: any = null;
 
-    try {
-      const model = genAI.getGenerativeModel({ model: primaryModelName });
-      const result = await model.generateContent(promptText);
-      generatedText = result.response.text().trim().replace(/```/g, '');
-    } catch (err: any) {
-      console.warn(`⚠️ ${primaryModelName} 呼び出しエラー。${fallbackModelName} にフォールバックします:`, err.message || err);
-      modelUsed = fallbackModelName;
-      const fallbackModel = genAI.getGenerativeModel({ model: fallbackModelName });
-      const result = await fallbackModel.generateContent(promptText);
-      generatedText = result.response.text().trim().replace(/```/g, '');
+    for (const modelName of candidateModels) {
+      try {
+        const model = genAI.getGenerativeModel({ model: modelName });
+        const result = await model.generateContent(promptText);
+        generatedText = result.response.text().trim().replace(/```/g, '');
+        modelUsed = modelName;
+        break;
+      } catch (err: any) {
+        lastGenError = err;
+        console.warn(`⚠️ ${modelName} 呼び出しエラー:`, err.message || err);
+      }
+    }
+
+    if (!generatedText) {
+      throw new Error(`すべてのGeminiモデルで生成に失敗しました: ${lastGenError?.message || lastGenError}`);
     }
 
     finalParsed = parseGeneratedSections(generatedText);

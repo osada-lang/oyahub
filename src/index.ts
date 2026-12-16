@@ -8,6 +8,7 @@ import {
   runGenerateDraftsJob,
 } from './jobs/01-generate-drafts';
 import { runPublishPostsJob } from './jobs/02-publish-posts';
+import { publishGbpLocalPost } from './services/gbp';
 import {
   requireAdminAuth,
   verifyAdminCredentials,
@@ -282,7 +283,62 @@ app.post('/api/drafts/regenerate/:shopId', requireAdminAuth, async (req: Request
   }
 });
 
-// 8. 【ログイン保護】管理画面からの一括生成トリガー
+// 8. 【ログイン保護】1店舗限定で今すぐGBPへテスト公開するAPI
+app.post('/api/drafts/:id/publish', requireAdminAuth, async (req: Request, res: Response) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const hubPost = await prisma.hubPost.findUnique({
+      where: { id: String(id) },
+      include: {
+        shop: {
+          include: { keywords: true },
+        },
+      },
+    });
+
+    if (!hubPost) {
+      return res.status(404).json({ error: '親ハブ記事が見つかりません。' });
+    }
+
+    const shop = hubPost.shop;
+    const result = await publishGbpLocalPost(
+      shop.google_location_id,
+      hubPost.post_text,
+      shop.keywords?.gbp_action_url,
+      false
+    );
+
+    if (!result.success) {
+      await prisma.hubPost.update({
+        where: { id: hubPost.id },
+        data: {
+          status: 'FAILED',
+          error_message: result.error || 'GBP公開エラー',
+          updated_at: new Date(),
+        },
+      });
+      return res.status(500).json({ error: result.error || 'GBP公開に失敗しました。' });
+    }
+
+    const updated = await prisma.hubPost.update({
+      where: { id: hubPost.id },
+      data: {
+        status: 'PUBLISHED',
+        published_at: new Date(),
+        gbp_post_id: result.postId || null,
+        error_message: null,
+        updated_at: new Date(),
+      },
+    });
+
+    res.json({ success: true, post: updated });
+  } catch (err: any) {
+    console.error('❌ 単体GBP公開エラー:', err.message || err);
+    res.status(500).json({ error: err.message || 'GBP公開に失敗しました。' });
+  }
+});
+
+// 9. 【ログイン保護】管理画面からの一括生成トリガー
 app.post('/api/admin/trigger-generate', requireAdminAuth, async (req: Request, res: Response) => {
   const targetYearMonth = (req.body?.targetYearMonth as string) || getCurrentTargetYearMonth();
 
