@@ -34,6 +34,7 @@ export async function runPublishPostsJob(targetYearMonthParam?: string) {
     }
 
     let successCount = 0;
+    let skipInactiveCount = 0;
     let failCount = 0;
 
     for (let i = 0; i < pendingPosts.length; i++) {
@@ -41,6 +42,14 @@ export async function runPublishPostsJob(targetYearMonthParam?: string) {
       const shop = hubPost.shop;
 
       console.log(`-----------------------------------------------------`);
+
+      // ② 最新情報投稿がON（post_active === true）になっている店舗のみ自動投稿する
+      if (!shop.post_active) {
+        console.log(`[${i + 1}/${pendingPosts.length}] ⏭️ 店舗「${shop.name}」は最新情報自動投稿(post_active)がOFFのため、公開をスキップします。`);
+        skipInactiveCount++;
+        continue;
+      }
+
       console.log(`[${i + 1}/${pendingPosts.length}] 店舗: 「${shop.name}」の公開処理中...`);
 
       const locationId = shop.google_location_id;
@@ -86,10 +95,11 @@ export async function runPublishPostsJob(targetYearMonthParam?: string) {
     console.log('\n=====================================================');
     console.log(`🎉 [毎月25日 昼12:00バッチ] 公開ジョブ完了サマリー:`);
     console.log(`   ・公開成功: ${successCount}件`);
+    console.log(`   ・スキップ（自動投稿OFF）: ${skipInactiveCount}件`);
     console.log(`   ・公開失敗: ${failCount}件`);
     console.log('=====================================================\n');
 
-    return { successCount, failCount, total: pendingPosts.length };
+    return { successCount, skipInactiveCount, failCount, total: pendingPosts.length };
   } catch (err: any) {
     console.error('❌ 公開バッチ実行エラー:', err.message || err);
     throw err;

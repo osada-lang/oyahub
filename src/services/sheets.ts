@@ -166,6 +166,63 @@ function mapRowsToAnswers(rows: any[][]): Map<string, HearingSheetAnswer> {
 }
 
 /**
+ * ヒアリング回答に実質的な記載内容（Q1〜Q6のいずれか）があるか判定
+ */
+export function hasValidHearingContent(answer: HearingSheetAnswer | null | undefined): boolean {
+  if (!answer) return false;
+  const fields = [
+    answer.q1_businessAndCustomers,
+    answer.q2_originAndStory,
+    answer.q3_coreValueAndCommitment,
+    answer.q4_memorableEvents,
+    answer.q5_dailyMindsetAndAction,
+    answer.q6_commonInquiriesAndKeyPoint,
+  ];
+  return fields.some((f) => typeof f === 'string' && f.trim().length > 0);
+}
+
+/**
+ * DB店舗名とスプレッドシート回答マップを突合（完全一致 ➔ 空白・括弧注記除去フォールバック）
+ * ※記載内容が空の行は「未記載（null）」として扱う
+ */
+export function matchHearingAnswerForShop(
+  shopName: string,
+  hearingMap: Map<string, HearingSheetAnswer>
+): HearingSheetAnswer | null {
+  if (!shopName) return null;
+
+  const exact = hearingMap.get(shopName.trim());
+  if (exact && hasValidHearingContent(exact)) {
+    return exact;
+  }
+
+  const normalizeName = (n: string) =>
+    n.replace(/[（(][^）)]*[）)]/g, '').replace(/[【】\[\]\s　｜|]/g, '').toLowerCase();
+  const cleanShopName = normalizeName(shopName);
+
+  // 1) 正規化完全一致
+  for (const [, ans] of hearingMap.entries()) {
+    if (normalizeName(ans.shopName) === cleanShopName && hasValidHearingContent(ans)) {
+      return ans;
+    }
+  }
+
+  // 2) 部分一致（例: シート側が「桜歌（店名未入力）」、DB側が「hair's gallery 桜歌（おうか）｜長沢基地」）
+  for (const [, ans] of hearingMap.entries()) {
+    const cleanSheet = normalizeName(ans.shopName);
+    if (
+      cleanSheet.length >= 2 &&
+      (cleanShopName.includes(cleanSheet) || cleanSheet.includes(cleanShopName)) &&
+      hasValidHearingContent(ans)
+    ) {
+      return ans;
+    }
+  }
+
+  return null;
+}
+
+/**
  * GoogleドライブAPI (CSVエクスポート) を優先してスプレッドシートから最新ヒアリング回答を取得
  * （driveスコープを持つ365VOICEのリフレッシュトークンをそのまま使い回し可能）
  */

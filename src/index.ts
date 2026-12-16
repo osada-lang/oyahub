@@ -10,6 +10,10 @@ import {
 import { runPublishPostsJob } from './jobs/02-publish-posts';
 import { publishGbpLocalPost } from './services/gbp';
 import {
+  fetchHearingAnswersFromSheet,
+  matchHearingAnswerForShop,
+} from './services/sheets';
+import {
   requireAdminAuth,
   verifyAdminCredentials,
   setAdminSessionCookie,
@@ -152,7 +156,7 @@ app.get('/api/shops-with-hub', requireAdminAuth, async (req: Request, res: Respo
       console.warn('⚠️ Store/Agency情報取得スキップ:', e.message || e);
     }
 
-    const [ownerShops, agencyShops, hubPosts] = await Promise.all([
+    const [ownerShops, agencyShops, hubPosts, hearingMap] = await Promise.all([
       prisma.shop.findMany({
         where: { role: 'OWNER' },
         select: {
@@ -181,6 +185,10 @@ app.get('/api/shops-with-hub', requireAdminAuth, async (req: Request, res: Respo
       prisma.hubPost.findMany({
         where: { target_year_month: targetYearMonth },
       }),
+      fetchHearingAnswersFromSheet().catch((e) => {
+        console.warn('⚠️ 一覧取得時のスプシ読込スキップ:', e.message || e);
+        return new Map();
+      }),
     ]);
 
     const hubPostByShopId = new Map(hubPosts.map((hp) => [hp.shop_id, hp]));
@@ -189,10 +197,13 @@ app.get('/api/shops-with-hub', requireAdminAuth, async (req: Request, res: Respo
       const mode = storeModeMap.get(shop.id);
       const planType = mode === 'SIMPLE' ? 'LITE' : 'VOICE';
       const liveAgency = storeAgencyMap.get(shop.id);
+      const matchedHearing = matchHearingAnswerForShop(shop.name, hearingMap);
       return {
         ...shop,
         agency_name: shop.agency_name || liveAgency || null,
         planType,
+        hasHearing: Boolean(matchedHearing),
+        hearingTimestamp: matchedHearing?.timestamp || null,
         hubPost: hubPostByShopId.get(shop.id) || null,
       };
     });
@@ -265,13 +276,13 @@ app.patch('/api/drafts/:id', requireAdminAuth, async (req: Request, res: Respons
   }
 });
 
-// 7. 【ログイン保護】1店舗単位での即時AI生成・再生成API
+// 7. 【ログイン保護】1店舗単位での即時AI生成・再生成API（ヒアリング未記載時は生成不可）
 app.post('/api/drafts/regenerate/:shopId', requireAdminAuth, async (req: Request, res: Response) => {
   try {
     const shopId = Array.isArray(req.params.shopId) ? req.params.shopId[0] : req.params.shopId;
     const targetYearMonth = (req.body?.targetYearMonth as string) || getCurrentTargetYearMonth();
 
-    const result = await generateSingleShopHubPost(String(shopId), targetYearMonth, undefined, true);
+    const result = await generateSingleShopHubPost(String(shopId), targetYearMonth, undefined, true, true);
     res.json({
       success: true,
       post: result.post,
@@ -279,11 +290,12 @@ app.post('/api/drafts/regenerate/:shopId', requireAdminAuth, async (req: Request
     });
   } catch (err: any) {
     console.error('❌ 単体AI再生成エラー:', err.message || err);
-    res.status(500).json({ error: err.message || 'AI生成に失敗しました。' });
+    const status = String(err.message || '').includes('ヒアリングシートが未記載') ? 400 : 500;
+    res.status(status).json({ error: err.message || 'AI生成に失敗しました。' });
   }
 });
 
-// 8. 【ログイン保護】1店舗限定で今すぐGBPへテスト公開するAPI
+// 8. 【ログイン保護】1店舗限定で今すぐGBPへテスト公開するAPI（最新情報自動投稿がONの店舗のみ）
 app.post('/api/drafts/:id/publish', requireAdminAuth, async (req: Request, res: Response) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -301,6 +313,11 @@ app.post('/api/drafts/:id/publish', requireAdminAuth, async (req: Request, res: 
     }
 
     const shop = hubPost.shop;
+    if (!shop.post_active) {
+      return res.status(400).json({
+        error: `「${shop.name}」は最新情報自動投稿（毎日投稿）がOFFのため、親ハブ記事の投稿対象外です。`,
+      });
+    }
     const result = await publishGbpLocalPost(
       shop.google_location_id,
       hubPost.post_text,

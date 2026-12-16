@@ -130,7 +130,7 @@
           </div>
         </div>
 
-        <!-- Status Filter Pills -->
+        <!-- Status & Hearing Filter Pills -->
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="text-[10px] font-black text-slate-400 mr-1">記事状態:</span>
           <button type="button" data-status="ALL" class="status-filter-btn text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-900 text-white">すべて</button>
@@ -138,6 +138,13 @@
           <button type="button" data-status="APPROVED" class="status-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">承認済(APPROVED)</button>
           <button type="button" data-status="PUBLISHED" class="status-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">公開済(PUBLISHED)</button>
           <button type="button" data-status="NONE" class="status-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">未作成</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[10px] font-black text-slate-400 mr-1">ヒアリング:</span>
+          <button type="button" data-hearing="ALL" class="hearing-filter-btn text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-900 text-white">すべて</button>
+          <button type="button" data-hearing="YES" class="hearing-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">📋 記載あり</button>
+          <button type="button" data-hearing="NO" class="hearing-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">⚠️ 未記載</button>
         </div>
 
         <div class="relative">
@@ -230,8 +237,8 @@
           </div>
 
           <div id="detail-no-post-box" class="hidden bg-slate-50 border border-dashed border-slate-300 rounded-xl p-8 text-center space-y-3">
-            <p class="text-xs font-bold text-slate-600">対象月の親ハブ記事はまだ作成されていません。</p>
-            <p class="text-[11px] text-slate-400 font-medium">右上の「AIで新規作成 / 再生成」ボタンから今すぐ下書きを生成できます。</p>
+            <p id="detail-no-post-title" class="text-xs font-bold text-slate-600">対象月の親ハブ記事はまだ作成されていません。</p>
+            <p id="detail-no-post-desc" class="text-[11px] text-slate-400 font-medium">右上の「AIで新規作成 / 再生成」ボタンから今すぐ下書きを生成できます。</p>
           </div>
 
           <div id="detail-post-card" class="hidden bg-white border border-slate-200/80 rounded-xl p-4 shadow-sm space-y-3.5">
@@ -321,6 +328,7 @@
       agencies: [],
       selectedPlan: 'ALL',
       selectedStatus: 'ALL',
+      selectedHearing: 'ALL',
       searchQuery: '',
       expandedAgencies: {},
       selectedShopId: null,
@@ -448,7 +456,12 @@
           (state.selectedStatus === 'NONE' && !hp) ||
           (hp && hp.status === state.selectedStatus);
 
-        return matchesQuery && matchesPlan && matchesStatus;
+        const matchesHearing =
+          state.selectedHearing === 'ALL' ||
+          (state.selectedHearing === 'YES' && shop.hasHearing) ||
+          (state.selectedHearing === 'NO' && !shop.hasHearing);
+
+        return matchesQuery && matchesPlan && matchesStatus && matchesHearing;
       });
 
       filteredShops.forEach((shop) => {
@@ -506,6 +519,10 @@
                       ? `<span class="text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">🩺 医療YMYL</span>`
                       : '';
 
+                    const hearingBadge = shop.hasHearing
+                      ? `<span class="text-[9px] font-black px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">📋 ヒアリング: あり</span>`
+                      : `<span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">⚠️ ヒアリング: 未記載</span>`;
+
                     const activeBadge = shop.post_active
                       ? `<span class="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">毎日投稿: 作動中</span>`
                       : `<span class="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">毎日投稿: 停止中</span>`;
@@ -521,6 +538,7 @@
                           <p class="text-[10px] text-slate-400 font-bold">${escapeHtml(shop.email)}</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+                          ${hearingBadge}
                           ${activeBadge}
                           ${getStatusBadgeHtml(shop.hubPost)}
                           <button
@@ -588,7 +606,9 @@
         `${shop.email} ｜ 代理店: ${shop.agency_name || '直営店'}`;
 
       const activeBadge = document.getElementById('detail-active-badge');
-      activeBadge.textContent = shop.post_active ? '毎日投稿: 作動中' : '毎日投稿: 停止中';
+      activeBadge.textContent = shop.post_active
+        ? '毎日投稿: 作動中（25日自動公開対象）'
+        : '毎日投稿: 停止中（25日自動公開対象外）';
       activeBadge.className = shop.post_active
         ? 'text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700'
         : 'text-[10px] font-black px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500';
@@ -598,9 +618,17 @@
           ? `<span class="text-[9px] font-black bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-full">365ボイスライト</span>`
           : `<span class="text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-100 px-2 py-0.5 rounded-full">365ボイス</span>`;
 
-      document.getElementById('detail-medical-badge').innerHTML = shop.is_medical
-        ? `<span class="text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">🩺 医療YMYL</span>`
-        : '';
+      document.getElementById('detail-medical-badge').innerHTML =
+        (shop.is_medical
+          ? `<span class="text-[9px] font-black bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">🩺 医療YMYL</span>`
+          : '') +
+        (shop.hasHearing
+          ? `<span class="text-[9px] font-black bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 rounded-full">📋 ヒアリング: あり</span>`
+          : `<span class="text-[9px] font-bold bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-full">⚠️ ヒアリング: 未記載</span>`);
+
+      const regenBtn = document.getElementById('detail-regenerate-btn');
+      regenBtn.disabled = !shop.hasHearing;
+      regenBtn.textContent = shop.hasHearing ? '🪄 AIで新規作成 / 再生成' : '🚫 ヒアリング未記載のため生成不可';
 
       const metaBox = document.getElementById('detail-ai-meta-content');
       const factBox = document.getElementById('detail-factcheck-box');
@@ -608,10 +636,18 @@
       const postCard = document.getElementById('detail-post-card');
 
       if (!hp) {
-        metaBox.innerHTML = `<p class="text-slate-400">記事がまだ生成されていません。</p>`;
+        metaBox.innerHTML = shop.hasHearing
+          ? `<p class="text-slate-500">ヒアリング回答あり（未生成）。右上のボタンから下書きを作成できます。</p>`
+          : `<p class="text-rose-600 font-bold">⚠️ ヒアリングシート未記載のため、AI生成の対象外です。</p>`;
         factBox.classList.add('hidden');
         noPostBox.classList.remove('hidden');
         postCard.classList.add('hidden');
+        document.getElementById('detail-no-post-title').textContent = shop.hasHearing
+          ? '対象月の親ハブ記事はまだ作成されていません。'
+          : '⚠️ ヒアリングシートが未記載のため記事を生成できません。';
+        document.getElementById('detail-no-post-desc').textContent = shop.hasHearing
+          ? '右上の「AIで新規作成 / 再生成」ボタンから今すぐ下書きを生成できます。'
+          : '先にスプレッドシートへ該当店舗の回答をご記入のうえ、画面を再読み込みしてください。';
         return;
       }
 
@@ -660,16 +696,20 @@
       if (hp.status === 'PUBLISHED') {
         approveBtn.classList.add('hidden');
         publishNowBtn.classList.add('hidden');
-      } else if (hp.status === 'APPROVED') {
-        approveBtn.classList.remove('hidden');
-        approveBtn.textContent = '📝 下書き(DRAFT)に戻す';
-        approveBtn.className = 'bg-amber-500 hover:bg-amber-600 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all';
-        publishNowBtn.classList.remove('hidden');
       } else {
         approveBtn.classList.remove('hidden');
-        approveBtn.textContent = '✅ 承認済みにする (APPROVED)';
-        approveBtn.className = 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all';
+        if (hp.status === 'APPROVED') {
+          approveBtn.textContent = '📝 下書き(DRAFT)に戻す';
+          approveBtn.className = 'bg-amber-500 hover:bg-amber-600 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all';
+        } else {
+          approveBtn.textContent = '✅ 承認済みにする (APPROVED)';
+          approveBtn.className = 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black py-2 px-4 rounded-xl shadow-sm transition-all';
+        }
         publishNowBtn.classList.remove('hidden');
+        publishNowBtn.disabled = !shop.post_active;
+        publishNowBtn.textContent = shop.post_active
+          ? '🚀 この店舗だけ今すぐGBPへテスト公開'
+          : '🚫 毎日投稿停止中のため公開対象外';
       }
 
       toggleEditMode(state.isEditing);
@@ -751,6 +791,19 @@
           b.className = active
             ? 'status-filter-btn text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-900 text-white'
             : 'status-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200';
+        });
+        renderAgenciesList();
+      });
+    });
+
+    document.querySelectorAll('.hearing-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.selectedHearing = btn.getAttribute('data-hearing');
+        document.querySelectorAll('.hearing-filter-btn').forEach((b) => {
+          const active = b.getAttribute('data-hearing') === state.selectedHearing;
+          b.className = active
+            ? 'hearing-filter-btn text-[10px] font-black px-2.5 py-1 rounded-full bg-slate-900 text-white'
+            : 'hearing-filter-btn text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200';
         });
         renderAgenciesList();
       });
@@ -851,8 +904,7 @@
           showToast('success', '最新のAI親ハブ記事を生成しました！');
         }
       } finally {
-        btn.disabled = false;
-        btn.textContent = '🪄 AIで新規作成 / 再生成';
+        renderDetailView();
       }
     });
 
@@ -881,8 +933,7 @@
           showToast('success', '🎉 Googleビジネスプロフィールへの公開が完了しました！');
         }
       } finally {
-        btn.disabled = false;
-        btn.textContent = '🚀 この店舗だけ今すぐGBPへテスト公開';
+        renderDetailView();
       }
     });
 

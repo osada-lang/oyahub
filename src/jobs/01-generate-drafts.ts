@@ -1,5 +1,9 @@
 import { PrismaClient } from '@prisma/client';
-import { fetchHearingAnswersFromSheet, HearingSheetAnswer } from '../services/sheets';
+import {
+  fetchHearingAnswersFromSheet,
+  HearingSheetAnswer,
+  matchHearingAnswerForShop,
+} from '../services/sheets';
 import { fetchRecentGbpPosts } from '../services/gbp';
 import { generateHubArticle } from '../services/ai-generator';
 import { PromptContext } from '../prompts/standard-prompt';
@@ -22,7 +26,8 @@ export async function generateSingleShopHubPost(
   shopId: string,
   targetYearMonthParam?: string,
   preloadedHearingMap?: Map<string, HearingSheetAnswer>,
-  forceRegenerate: boolean = false
+  forceRegenerate: boolean = false,
+  throwIfNoHearing: boolean = false
 ) {
   const targetYearMonth = targetYearMonthParam || getCurrentTargetYearMonth();
   const [year, month] = targetYearMonth.split('-');
@@ -48,27 +53,25 @@ export async function generateSingleShopHubPost(
   });
 
   if (existing && existing.status === 'PUBLISHED' && !forceRegenerate) {
-    return { skipped: true, post: existing, reason: 'ALREADY_PUBLISHED' };
+    return { skipped: true, post: existing, reason: 'ALREADY_PUBLISHED' as const };
   }
 
   const hearingMap = preloadedHearingMap || (await fetchHearingAnswersFromSheet());
 
+  // スプシ回答の突合（未記載店舗では記事生成不可）
+  const matchedHearing = matchHearingAnswerForShop(shop.name, hearingMap);
+
+  if (!matchedHearing) {
+    if (throwIfNoHearing) {
+      throw new Error(
+        `「${shop.name}」のヒアリングシートが未記載のため、親ハブ記事を生成できません。先にスプレッドシートへ回答をご記入ください。`
+      );
+    }
+    return { skipped: true, post: existing || null, reason: 'NO_HEARING_SHEET' as const };
+  }
+
   // 過去のGBP投稿要約を取得
   const gbpData = await fetchRecentGbpPosts(shop.google_location_id);
-
-  // スプシ回答の突合（店舗名でマッチング：完全一致 ➔ スペース・括弧注記除去フォールバック）
-  let matchedHearing = hearingMap.get(shop.name.trim()) || null;
-  if (!matchedHearing) {
-    const normalizeName = (n: string) =>
-      n.replace(/[（(][^）)]*[）)]/g, '').replace(/\s+/g, '').toLowerCase();
-    const cleanShopName = normalizeName(shop.name);
-    for (const [sName, ans] of hearingMap.entries()) {
-      if (normalizeName(sName) === cleanShopName) {
-        matchedHearing = ans;
-        break;
-      }
-    }
-  }
 
   // メインキーワードのパース
   let mainKeywords: string[] = [];
@@ -108,7 +111,7 @@ export async function generateSingleShopHubPost(
       fact_check_reason: result.factCheck.reason,
       fact_check_issues: result.factCheck.issues,
       source_summary: {
-        hasHearing: !!matchedHearing,
+        hasHearing: true,
         theme: result.theme || null,
         themeReason: result.themeReason || null,
         primaryInfo: result.primaryInfo || null,
@@ -126,7 +129,7 @@ export async function generateSingleShopHubPost(
       fact_check_reason: result.factCheck.reason,
       fact_check_issues: result.factCheck.issues,
       source_summary: {
-        hasHearing: !!matchedHearing,
+        hasHearing: true,
         theme: result.theme || null,
         themeReason: result.themeReason || null,
         primaryInfo: result.primaryInfo || null,
@@ -138,7 +141,7 @@ export async function generateSingleShopHubPost(
     },
   });
 
-  return { skipped: false, post: savedPost, hasHearing: !!matchedHearing };
+  return { skipped: false, post: savedPost, hasHearing: true };
 }
 
 export async function runGenerateDraftsJob(targetYearMonthParam?: string) {
@@ -154,31 +157,36 @@ export async function runGenerateDraftsJob(targetYearMonthParam?: string) {
   const hearingMap = await fetchHearingAnswersFromSheet();
   console.log(`📥 スプレッドシート回答取得件数: ${hearingMap.size}件\n`);
 
-  const activeShops = await prisma.shop.findMany({
-    where: { post_active: true },
+  // ① 23日時点ではpost_activeにかかわらず全契約店舗(OWNER)からヒアリングがある店舗のみ生成
+  const allOwnerShops = await prisma.shop.findMany({
+    where: { role: 'OWNER' },
     orderBy: { name: 'asc' },
   });
-  console.log(`🏢 稼働対象店舗数: ${activeShops.length}件\n`);
+  console.log(`🏢 チェック対象店舗数: ${allOwnerShops.length}件\n`);
 
   let successCount = 0;
-  let skipCount = 0;
+  let skipPublishedCount = 0;
+  let skipNoHearingCount = 0;
   let failCount = 0;
 
-  for (let i = 0; i < activeShops.length; i++) {
-    const shop = activeShops[i];
-    console.log(`[${i + 1}/${activeShops.length}] 店舗: 「${shop.name}」 (医療YMYL: ${shop.is_medical})`);
+  for (let i = 0; i < allOwnerShops.length; i++) {
+    const shop = allOwnerShops[i];
 
     try {
-      const res = await generateSingleShopHubPost(shop.id, targetYearMonth, hearingMap, false);
+      const res = await generateSingleShopHubPost(shop.id, targetYearMonth, hearingMap, false, false);
       if (res.skipped) {
-        console.log(`   ⏭️ 既に【PUBLISHED（公開済）】のためスキップします。`);
-        skipCount++;
-      } else {
-        console.log(`   ✅ 下書きを保存しました（文字数: ${res.post.post_text.length}字 / ヒアリング: ${res.hasHearing ? 'あり' : 'フォールバック'}）`);
+        if (res.reason === 'NO_HEARING_SHEET') {
+          skipNoHearingCount++;
+        } else {
+          console.log(`   ⏭️ [${shop.name}] 既に【PUBLISHED（公開済）】のためスキップします。`);
+          skipPublishedCount++;
+        }
+      } else if (res.post) {
+        console.log(`✅ [${shop.name}] 下書きを保存しました（文字数: ${res.post.post_text.length}字 / 自動投稿ON: ${shop.post_active}）`);
         successCount++;
       }
     } catch (genErr: any) {
-      console.error(`   ❌ 生成・保存エラー:`, genErr.message || genErr);
+      console.error(`❌ [${shop.name}] 生成・保存エラー:`, genErr.message || genErr);
       failCount++;
     }
   }
@@ -186,11 +194,18 @@ export async function runGenerateDraftsJob(targetYearMonthParam?: string) {
   console.log('\n=====================================================');
   console.log(`🎉 [毎月23日バッチ] 生成ジョブ完了サマリー:`);
   console.log(`   ・成功（下書き保存）: ${successCount}件`);
-  console.log(`   ・スキップ（公開済等）: ${skipCount}件`);
+  console.log(`   ・スキップ（ヒアリング未記載）: ${skipNoHearingCount}件`);
+  console.log(`   ・スキップ（公開済）: ${skipPublishedCount}件`);
   console.log(`   ・失敗: ${failCount}件`);
   console.log('=====================================================\n');
 
-  return { successCount, skipCount, failCount, total: activeShops.length };
+  return {
+    successCount,
+    skipNoHearingCount,
+    skipPublishedCount,
+    failCount,
+    total: allOwnerShops.length,
+  };
 }
 
 if (require.main === module) {
